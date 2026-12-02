@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flexpert: Reset password</title>
+<style>
+  :root{--bg:#0b0b0c;--card:#151518;--ink:#f3f3f5;--mute:#a9a9b2;--red:#ff3b47;--line:#26262c}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px}
+  .card{max-width:380px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:30px 24px}
+  .c{text-align:center}
+  .icon{width:64px;height:64px;border-radius:50%;margin:0 auto 18px;display:flex;align-items:center;justify-content:center;font-size:32px;background:#1f2a22}
+  h1{font-size:24px;margin:0 0 8px;letter-spacing:-.01em}
+  p{color:var(--mute);margin:0 0 16px}
+  label{display:block;font-size:13px;color:var(--mute);margin:12px 0 6px}
+  input{width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:#0f0f11;color:var(--ink);font:inherit}
+  button{width:100%;margin-top:18px;padding:14px;border:0;border-radius:14px;background:var(--red);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+  button:disabled{opacity:.6}
+  .err{color:var(--red);font-size:14px;min-height:20px;margin-top:10px}
+  a{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="card" id="c"><div class="c"><p>Loading…</p></div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  var c = document.getElementById('c');
+  var sb = supabase.createClient('https://febgoumbzilqviddvjjl.supabase.co', 'sb_publishable_sI11uTKFSFVfAMG5SGb6fQ_koVqhpzz',
+    { auth: { persistSession: false, detectSessionInUrl: true, flowType: 'implicit' } });
+
+  function msg(icon, title, text) {
+    c.innerHTML = '<div class="c"><div class="icon">' + icon + '</div><h1>' + title + '</h1><p>' + text + '</p></div>';
+  }
+  function form() {
+    c.innerHTML = '<h1>New password</h1><p>Choose a new password for your Flexpert account.</p>' +
+      '<label for="p1">New password</label><input id="p1" type="password" autocomplete="new-password">' +
+      '<label for="p2">Confirm new password</label><input id="p2" type="password" autocomplete="new-password">' +
+      '<div class="err" id="er"></div><button id="go">Save password</button>';
+    document.getElementById('go').onclick = async function () {
+      var p1 = document.getElementById('p1').value, p2 = document.getElementById('p2').value, er = document.getElementById('er');
+      if (p1.length < 6) { er.textContent = 'Use at least 6 characters.'; return; }
+      if (p1 !== p2) { er.textContent = 'Passwords don’t match.'; return; }
+      this.disabled = true; er.textContent = '';
+      var r = await sb.auth.updateUser({ password: p1 });
+      if (r.error) { this.disabled = false; er.textContent = /different|same/i.test(r.error.message) ? 'Pick a password you haven’t used before.' : 'Couldn’t save. Request a new reset email and try again.'; return; }
+      await sb.auth.signOut();
+      msg('✅', 'Password updated', 'Head back to the Flexpert app and log in with your new password.');
+    };
+  }
+
+  var h = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+  var bad = h.get('error') || h.get('error_code');
+  history.replaceState(null, '', location.pathname);
+  if (bad) {
+    msg('⚠️', 'This link has expired', 'Reset links only work once and expire after a while. Tap “Forgot password” in the Flexpert app to get a new one.');
+  } else {
+    sb.auth.getSession().then(function (r) {
+      if (r.data && r.data.session) form();
+      else msg('⚠️', 'Open the link from your email', 'This page only works from a Flexpert password reset email. Tap “Forgot password” in the app to get one.');
+    });
+  }
+</script>
+</body>
+</html>
