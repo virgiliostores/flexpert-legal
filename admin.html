@@ -125,29 +125,31 @@ function draw() {
     total: USERS.length,
     week: USERS.filter(u => Date.parse(u.created) > wk).length,
     activeWk: USERS.filter(u => u.lastActive && Date.parse(u.lastActive) > wk).length,
-    plus: USERS.filter(u => active(u) && u.tier === 'plus').length,
-    pro: USERS.filter(u => active(u) && u.tier === 'pro').length,
+    plus: USERS.filter(u => u.appTier === 'plus').length,
+    pro: USERS.filter(u => u.appTier === 'pro').length,
+    paid: USERS.filter(u => active(u) && u.source === 'app_store').length,
     workouts: USERS.reduce((a, u) => a + u.workouts, 0),
   };
   const ql = q.toLowerCase();
   const list = USERS.filter(u => (!ql || [u.email, u.username, u.first].some(x => (x || '').toLowerCase().includes(ql)))
-    && (filt === 'all' || (filt === 'members' ? active(u) : filt === 'free' ? !active(u) : filt === 'unconfirmed' ? !u.confirmed : true)));
+    && (filt === 'all' || (filt === 'members' ? (active(u) || ['plus','pro'].includes(u.appTier)) : filt === 'free' ? !(active(u) || ['plus','pro'].includes(u.appTier)) : filt === 'unconfirmed' ? !u.confirmed : true)));
   app.innerHTML = `<div class="top"><h1 class="grow">Flexpert Admin</h1><button class="btn alt" id="rf">Refresh</button><button class="btn alt" id="so">Sign out</button></div>
     <div class="stats">
       <div class="stat"><b>${s.total}</b><span>Accounts</span></div>
       <div class="stat"><b>${s.week}</b><span>New this week</span></div>
       <div class="stat"><b>${s.activeWk}</b><span>Active this week</span></div>
-      <div class="stat"><b>${s.plus}</b><span>Flexpert+</span></div>
-      <div class="stat"><b>${s.pro}</b><span>Pro</span></div>
+      <div class="stat"><b>${s.plus}</b><span>On Flexpert+</span></div>
+      <div class="stat"><b>${s.pro}</b><span>On Pro</span></div>
+      <div class="stat"><b>${s.paid}</b><span>Paying</span></div>
       <div class="stat"><b>${s.workouts}</b><span>Workouts logged</span></div>
     </div>
     <div class="bar"><input id="q" placeholder="Search name, username or email" value="${esc(q)}">
-      <select id="f">${[['all', 'Everyone'], ['members', 'Members'], ['free', 'Free'], ['unconfirmed', 'Email not confirmed']].map(([k, n]) => `<option value="${k}" ${filt === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-    <table><thead><tr><th>Account</th><th>Plan</th><th class="hide-sm">Joined</th><th class="hide-sm">Last active</th><th class="hide-sm">Workouts</th></tr></thead><tbody>
+      <select id="f">${[['all', 'Everyone'], ['members', 'Pro or Flexpert+'], ['free', 'Free'], ['unconfirmed', 'Email not confirmed']].map(([k, n]) => `<option value="${k}" ${filt === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    <table><thead><tr><th>Account</th><th>In the app</th><th class="hide-sm">Paid / given</th><th class="hide-sm">Joined</th><th class="hide-sm">Last active</th><th class="hide-sm">Workouts</th></tr></thead><tbody>
     ${list.map(u => `<tr class="row" data-id="${u.id}"><td class="u"><b>${esc(u.first || u.username || '(no name)')}${u.admin ? '<span class="tag">admin</span>' : ''}${u.me ? '<span class="tag">you</span>' : ''}</b><small>@${esc(u.username || '—')} · ${esc(u.email || '')}${u.confirmed ? '' : ' · <span class="danger">unconfirmed</span>'}</small></td>
-      <td>${plan(u)}</td><td class="hide-sm">${day(u.created)}</td><td class="hide-sm">${ago(u.lastActive)}</td><td class="hide-sm">${u.workouts}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No accounts match.</td></tr>'}
+      <td>${appPlan(u)}</td><td class="hide-sm">${plan(u)}</td><td class="hide-sm">${day(u.created)}</td><td class="hide-sm">${ago(u.lastActive)}</td><td class="hide-sm">${u.workouts}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No accounts match.</td></tr>'}
     </tbody></table>
-    <p class="muted sm" style="margin-top:10px">Showing ${list.length} of ${USERS.length}. Tap an account to manage it.</p>`;
+    <p class="muted sm" style="margin-top:10px">Showing ${list.length} of ${USERS.length}. Tap an account to manage it. “In the app” is the plan the person sees. Until App Store subscriptions are live, picking a plan in the app is free, so “Paid / given” only shows memberships you’ve given.</p>`;
   document.getElementById('rf').onclick = load;
   document.getElementById('so').onclick = async () => { await sb.auth.signOut(); login(); };
   const qi = document.getElementById('q'); qi.oninput = () => { q = qi.value; const pos = qi.selectionStart; draw(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); };
@@ -155,8 +157,12 @@ function draw() {
   document.querySelectorAll('tr.row').forEach(r => r.onclick = () => openUser(r.dataset.id));
 }
 
+function appPlan(u) {
+  if (!u.appTier) return '<span class="badge t-free">—</span><small class="muted sm" style="display:block">hasn’t finished setup</small>';
+  return `<span class="badge t-${u.appTier}">${TN[u.appTier] || u.appTier}</span><small class="muted sm" style="display:block">${esc(u.appWhy || '')}${u.appUntil ? ' · until ' + day(u.appUntil) : ''}</small>`;
+}
 function plan(u) {
-  if (!active(u)) return `<span class="badge t-free">Free</span>${u.tier !== 'free' && u.expires ? `<small class="muted sm" style="display:block">${TN[u.tier]} ended ${day(u.expires)}</small>` : ''}`;
+  if (!active(u)) return `<span class="badge t-free">None</span>${u.tier !== 'free' && u.expires ? `<small class="muted sm" style="display:block">${TN[u.tier]} ended ${day(u.expires)}</small>` : ''}`;
   const src = { admin: 'given by you', app_store: 'App Store', guest_pass: 'guest pass', trial: 'trial' }[u.source] || u.source || '';
   return `<span class="badge t-${u.tier}">${TN[u.tier]}</span><small class="muted sm" style="display:block">${esc(src)}${u.expires ? ' · until ' + day(u.expires) : ' · no end date'}</small>`;
 }
@@ -166,7 +172,8 @@ function openUser(id) {
   const sc = document.createElement('div'); sc.className = 'scrim';
   sc.innerHTML = `<div class="sheet"><h2>${esc(u.first || u.username || '(no name)')}</h2><div class="muted sm">@${esc(u.username || '—')} · ${esc(u.email || '')}</div>
     <div class="kv">
-      <span>Plan</span><div>${plan(u)}</div>
+      <span>In the app</span><div>${appPlan(u)}</div>
+      <span>Paid / given</span><div>${plan(u)}</div>
       <span>Joined</span><div>${day(u.created)}</div>
       <span>Email</span><div>${u.confirmed ? 'Confirmed' : '<span class="danger">Not confirmed</span>'}${u.optIn ? ' · opted in to emails' : ''}</div>
       <span>Last sign-in</span><div>${ago(u.lastSignIn)}</div>
