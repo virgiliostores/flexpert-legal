@@ -34,7 +34,7 @@
     var expired = /expired|invalid/i.test((h.get('error_description') || '') + (h.get('error_code') || ''));
     c.innerHTML = '<div class="icon">⚠️</div><h1>' + (expired ? 'This link has expired' : 'That didn’t work') + '</h1>' +
       '<p>' + (expired ? 'Confirmation links only work once and expire after a while. If you already tapped it, you’re all set, so just log in.' : 'Try logging in to the Flexpert app. If it still asks you to confirm, request a new email from the login screen.') + '</p>' +
-      '<small>Need help? <a href="mailto:virgiliostores@gmail.com">virgiliostores@gmail.com</a></small>';
+      '<small>Need help? <a href="mailto:flexpertfitness@gmail.com">flexpertfitness@gmail.com</a></small>';
   }
   history.replaceState(null, '', location.pathname);
 </script>
