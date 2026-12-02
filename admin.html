@@ -64,7 +64,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const URL_ = 'https://febgoumbzilqviddvjjl.supabase.co', KEY = 'sb_publishable_sI11uTKFSFVfAMG5SGb6fQ_koVqhpzz';
-const sb = supabase.createClient(URL_, KEY, { auth: { persistSession: true, storageKey: 'flexpert-admin' } });
+const sb = supabase.createClient(URL_, KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'flexpert-admin', storage: window.localStorage } });
 const app = document.getElementById('app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const day = t => t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
@@ -74,10 +74,13 @@ let USERS = [], q = '', filt = 'all';
 
 function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 
-async function call(body) {
-  const { data: { session } } = await sb.auth.getSession();
+async function call(body, retried) {
+  let { data: { session } } = await sb.auth.getSession();
   if (!session) throw new Error('Sign in first.');
+  // keep you signed in: renew the sign-in quietly when it's close to expiring
+  if (session.expires_at && session.expires_at * 1000 < Date.now() + 60e3) { const rf = await sb.auth.refreshSession(); if (rf.data && rf.data.session) session = rf.data.session; }
   const r = await fetch(URL_ + '/functions/v1/admin', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify(body) });
+  if (r.status === 401 && !retried) { const rf = await sb.auth.refreshSession(); if (rf.data && rf.data.session) return call(body, true); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error || 'Something went wrong.'); e.status = r.status; throw e; }
   return j;
